@@ -19,7 +19,7 @@ needs an Access Key.
 The key does not expire, but Metrolinx may disable it if it detects extensive API calls, so the
 ingestion job polls no more than once every 5 minutes.
 
-Status: registration submitted on 2026-11-18; waiting for the key.
+Status: registration submitted on 2026-11-18; key received and working on 2026-11-27.
 
 ### Real-time endpoints (from the API help page)
 
@@ -29,8 +29,8 @@ Status: registration submitted on 2026-11-18; waiting for the key.
 | Vehicle positions | `api/V1/Gtfs/Feed/VehiclePosition` |
 | Alerts | `api/V1/Gtfs/Feed/Alerts` |
 
-The base URL is `https://api.openmetrolinx.com/OpenDataAPI/`. How the key is passed and which
-formats each path returns are checked once the key arrives, and recorded in `docs/realtime-feed.md`.
+The base URL is `https://api.openmetrolinx.com/OpenDataAPI/`, and the key is passed as `?key=...`.
+`python check_feeds.py` checks all three; the results are in [realtime-feed.md](realtime-feed.md).
 
 ## Database (Supabase)
 
