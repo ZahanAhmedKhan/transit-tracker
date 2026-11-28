@@ -27,11 +27,11 @@ The two loads used different feeds, so the row counts are not an exact like-for-
 
 ## Milestones 2–4: Pipeline checks (2026-11-19)
 
-Test count updated below on 2026-11-19, after the trip planner was added.
+Test count updated on 2026-11-27, after the live-feed changes.
 
 | Measurement | Value | How it was measured |
 |---|---|---|
-| Automated tests | 34 (all passing) | `python -m pytest` locally against Supabase (temporary tables), and in GitHub Actions CI against a PostgreSQL 17 container |
+| Automated tests | 36 (all passing) | `python -m pytest` locally against Supabase (temporary tables), and in GitHub Actions CI against a PostgreSQL 17 container |
 | Daily refresh run time | 88.8 s | Whole `daily.yml` sequence run from the laptop against Supabase, timed with `Measure-Command` |
 | Database size after a daily reload | 192 MB | `measure_size.py` after the run above |
 
@@ -43,3 +43,13 @@ added once the Metrolinx API key arrives and the tracker has run for at least 7 
 | Measurement | Value | How it was measured |
 |---|---|---|
 | Journey search time, laptop to Supabase | 0.3–3.3 s | `queries.get_journeys` timed with `time.perf_counter` for four searches on 2026-11-24 (Milton GO → Union, Sheridan College → Union, Milton GO → Square One, Derry Rd. @ James Snow Pkwy. → Square One), each from a fresh connection |
+
+## Milestone 0: Live feed check (2026-11-27)
+
+| Measurement | Value | How it was measured |
+|---|---|---|
+| Live feeds working with the key | 3 of 3 (TripUpdates, VehiclePosition, Alerts) | `check_feeds.py`: HTTP 200 and a valid GTFS-Realtime protobuf from each |
+| trip_id match rate, live vs static `trips` | 100.0% (78 of 78) | `check_feeds.py`, live trip_ids from TripUpdates and VehiclePosition looked up in `trips` |
+| Stop predictions in one TripUpdates snapshot | 1,038 for 80 trips; 235 within 15 min | `realtime_parse.trip_update_rows` on one snapshot at about 20:05 |
+| First real ingestion run | 1.0 s; 1,027 fetched, 238 stored; 80 vehicle positions | `python ingest.py` from the laptop, logged in `ingestion_runs` |
+
