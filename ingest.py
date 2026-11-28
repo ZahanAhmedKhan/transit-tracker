@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 
 from db import get_connection
-from realtime_parse import parse_feed, trip_update_rows, vehicle_position_rows
+from realtime_parse import keep_near_term, parse_feed, trip_update_rows, vehicle_position_rows
 
 BASE_URL = "https://api.openmetrolinx.com/OpenDataAPI/api/V1/Gtfs/Feed/"
 
@@ -120,6 +120,14 @@ def safe_error(error, api_key):
     return message.replace(api_key, "<key>") if api_key else message
 
 
+def prediction_gap_minutes(connection):
+    """How far ahead a prediction may be and still be stored (reliability_settings, default 15)."""
+    row = connection.execute(
+        "SELECT max_prediction_gap_minutes FROM reliability_settings WHERE id = 1"
+    ).fetchone()
+    return float(row[0]) if row else 15.0
+
+
 def ingest_feed(connection, feed_name, api_key):
     """Fetch, parse and store one feed, log the run, and return True if it worked."""
     feed_path, make_rows, store_rows = FEEDS[feed_name]
@@ -129,6 +137,9 @@ def ingest_feed(connection, feed_name, api_key):
         feed = parse_feed(fetch_feed_bytes(feed_path, api_key))
         rows = make_rows(feed, started_at)
         fetched = len(rows)
+        if feed_name == "TripUpdates":
+            # Store only predictions close to happening; this keeps the database small.
+            rows = keep_near_term(rows, prediction_gap_minutes(connection))
         with connection.cursor() as cursor:
             inserted = store_rows(cursor, rows) if rows else 0
         connection.commit()
@@ -140,7 +151,7 @@ def ingest_feed(connection, feed_name, api_key):
         return False
 
     log_run(connection, feed_name, started_at, "success", fetched, inserted, None)
-    print(f"{feed_name}: fetched {fetched} rows, inserted {inserted} new rows")
+    print(f"{feed_name}: fetched {fetched} rows, kept {len(rows)}, inserted {inserted} new rows")
     return True
 
 

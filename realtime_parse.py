@@ -4,7 +4,7 @@ These functions do not touch the network or the database, so the tests in
 tests/test_realtime_parse.py can check them with small hand-made feeds.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from google.transit import gtfs_realtime_pb2
 
@@ -134,3 +134,19 @@ def parse_feed(content):
     feed = gtfs_realtime_pb2.FeedMessage()
     feed.ParseFromString(content)
     return feed
+
+
+def keep_near_term(rows, max_minutes):
+    """Keep only the trip-update rows that are close to happening.
+
+    A row is kept when its predicted time is at most max_minutes after the snapshot,
+    or when it has no time at all (a skipped stop or a cancelled trip). Predictions
+    further ahead are never used as observed arrivals (see refresh_metrics.py); if they
+    still hold when they get closer, a later snapshot stores them then.
+    """
+    kept = []
+    for row in rows:
+        predicted = row["arrival_time"] or row["departure_time"]
+        if predicted is None or predicted <= row["snapshot_time"] + timedelta(minutes=max_minutes):
+            kept.append(row)
+    return kept

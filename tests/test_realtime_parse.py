@@ -6,7 +6,9 @@ from google.transit import gtfs_realtime_pb2
 
 from ingest import safe_error
 from realtime_examples import FEED_TIME, make_trip_updates_feed, make_vehicle_feed
-from realtime_parse import parse_feed, service_date, trip_update_rows, vehicle_position_rows
+from realtime_parse import (
+    keep_near_term, parse_feed, service_date, trip_update_rows, vehicle_position_rows,
+)
 
 
 def rows_by_stop():
@@ -81,3 +83,19 @@ def test_error_messages_never_contain_the_api_key():
     """safe_error removes the key before an error is logged or printed."""
     error = ValueError("failed for https://example.com/feed?key=SECRET123")
     assert "SECRET123" not in safe_error(error, "SECRET123")
+
+
+def test_keep_near_term_drops_predictions_far_ahead():
+    """Rows more than 15 minutes ahead are dropped; near, past and untimed rows are kept."""
+    def row(minutes_ahead, use_arrival=False):
+        moment = None if minutes_ahead is None else FEED_TIME + timedelta(minutes=minutes_ahead)
+        return {
+            "snapshot_time": FEED_TIME,
+            "arrival_time": moment if use_arrival else None,
+            "departure_time": None if use_arrival else moment,
+            "label": minutes_ahead,
+        }
+
+    rows = [row(-5), row(15), row(16), row(90, use_arrival=True), row(None)]
+    kept = keep_near_term(rows, 15)
+    assert [r["label"] for r in kept] == [-5, 15, None]

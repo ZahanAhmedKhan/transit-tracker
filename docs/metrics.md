@@ -6,18 +6,24 @@ The SQL is in `refresh_metrics.py` (matching) and `metrics_schema.sql` (views), 
 
 ## From raw updates to one arrival per stop
 
-1. **Raw layer.** `ingest.py` stores every distinct prediction from the TripUpdates feed in
-   `rt_trip_updates`, with the snapshot it was first seen in (`snapshot_time`) and the last
-   snapshot that still contained it (`last_seen_at`).
+1. **Raw layer.** `ingest.py` stores every distinct prediction from the TripUpdates feed that is
+   at most `max_prediction_gap_minutes` (15) ahead of the snapshot, in `rt_trip_updates`, with the
+   snapshot it was first seen in (`snapshot_time`) and the last snapshot that still contained it
+   (`last_seen_at`). Predictions further ahead could never count as observed (step 3), so they
+   are not stored.
 2. **Final observed arrival.** For each trip, service date and stop, the update with the newest
-   `last_seen_at` is the final one. Its arrival time (or departure time at the first stop) is the
-   observed arrival. If the feed gives only a delay, observed = scheduled + delay.
+   `last_seen_at` is the final one. Its arrival time, or its departure time when there is no
+   arrival, is the observed arrival. GO's feed sends only departures, so in practice the observed
+   time is when the bus or train leaves the stop. If the feed gives only a delay,
+   observed = scheduled + delay.
 3. **Observed, not forecast.** A final update only counts if the arrival it predicts was no more
    than `max_prediction_gap_minutes` (15) after it was last seen. A trip that drops out of the
    feed hours before its last stops leaves forecasts, not arrivals, and those are not counted.
 4. **Matching to the schedule.** The update is joined to `stop_times` on `trip_id` and
-   `stop_sequence`. GO's trip_ids include the date, and `service_date` comes from the feed's
-   `start_date` (or the first 8 characters of the trip_id).
+   `stop_sequence` when the feed sends one, and otherwise on `trip_id` and `stop_id`. GO's feed
+   sends no `stop_sequence` (see [realtime-feed.md](realtime-feed.md)). GO's trip_ids include the
+   date, and `service_date` comes from the feed's `start_date` (or the first 8 characters of the
+   trip_id).
 5. **Times past midnight.** GTFS times are intervals counted from "noon minus 12 hours" on the
    service date in Toronto time. The scheduled arrival is that moment plus the `stop_times`
    interval, so `24:35:00` on Nov 25 becomes 00:35 on Nov 26. This also stays right on the two
@@ -67,9 +73,11 @@ Every day `refresh_metrics.py` deletes raw `rt_trip_updates` rows for service da
 30 days old, but only if `stop_arrivals` already covers those dates. Vehicle positions older
 than 30 days are deleted too. `stop_arrivals` itself is kept.
 
-## To check once the API key arrives
+## Checked with the live feed (2026-11-27)
 
-- Whether GO's feed keeps a stop in TripUpdates after the train has left it, or drops it.
-  This decides whether 15 minutes is the right `max_prediction_gap_minutes`.
-- Whether the feed sends `stop_sequence` for every update. Matching uses it, so an update with
-  only a `stop_id` would not be matched.
+- GO's TripUpdates feed lists only a trip's upcoming stops, starting with the one it is
+  approaching; a stop drops out a few minutes after the vehicle leaves it. So the last update seen
+  for a stop is made just before or just after the real departure, well inside the 15-minute gap.
+- The feed sends no `stop_sequence`, so matching uses `stop_id` (tested in
+  `test_update_with_stop_id_but_no_stop_sequence`). A trip that visits the same stop twice would
+  match both visits; no such case has been checked yet.

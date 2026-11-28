@@ -69,3 +69,21 @@ and would fill 500 MB quickly. Instead:
 `db.py` uses `DATABASE_URL` when it is set and falls back to the Phase 1 local settings
 (`DB_HOST`, `DB_PORT`, …) when it is not. The loaders, `run_sql.py` and the dashboard
 therefore work against either database by changing only `.env`.
+
+## 4. Store only predictions within 15 minutes of happening (2026-11-27)
+
+**Measured.** One TripUpdates snapshot at about 20:05 on a Friday held 1,038 stop predictions for
+80 trips, reaching up to 153 minutes ahead. Only 235 (23%) were within 15 minutes of the snapshot.
+Each prediction's time shifts as a trip runs late or catches up, so far-ahead predictions would be
+stored again and again: at that rate, every 5 minutes, the raw table would grow by roughly
+300,000 rows a day and outgrow Supabase's 500 MB within weeks.
+
+**Decision.** `ingest.py` stores a trip-update row only when its predicted time is at most
+`max_prediction_gap_minutes` (15, from `reliability_settings`) after the snapshot, or when it has
+no time (skipped stops, cancelled trips). The first real run fetched 1,027 rows and stored 238.
+
+**Why nothing is lost.** The matching step already ignores any final update whose time is more
+than 15 minutes after it was last seen (a forecast, not an arrival). A prediction that is too far
+ahead now and still holds later is stored when a later snapshot gets within 15 minutes of it.
+`rows_fetched` in `ingestion_runs` still records the full count before filtering.
+
