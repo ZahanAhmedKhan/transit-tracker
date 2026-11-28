@@ -212,3 +212,22 @@ def test_cleanup_keeps_recent_and_unsummarized_rows(cursor):
     """Cleanup on Dec 1 deletes nothing: Nov 25 is less than 30 days old."""
     assert clean_up_raw_data(cursor, date(2026, 12, 1)) == 0
     assert clean_up_raw_data(cursor, date(2027, 1, 10)) == 8
+
+
+def test_update_with_stop_id_but_no_stop_sequence(cursor):
+    """GO's feed sends stop_id and a departure time, but no stop_sequence.
+
+    LW-NIGHT leaves UN (stop 1) at 24:20:00, which is 05:20 UTC on Nov 26; leaving at
+    05:22 UTC is 2 minutes late. The stop_sequence is found from the schedule.
+    """
+    cursor.execute(
+        """
+        INSERT INTO rt_trip_updates (snapshot_time, last_seen_at, trip_id, service_date, stop_id,
+                                     departure_time, departure_delay, stop_relationship,
+                                     trip_relationship)
+        VALUES (%s, %s, 'LW-NIGHT', %s, 'UN', %s, 120, 'SCHEDULED', 'SCHEDULED')
+        """,
+        (utc(26, 5, 20), utc(26, 5, 21), SERVICE_DATE, utc(26, 5, 22)),
+    )
+    refresh_stop_arrivals(cursor, SERVICE_DATE, SERVICE_DATE)
+    assert arrival(cursor, "LW-NIGHT", 1) == ("observed", 120, True)

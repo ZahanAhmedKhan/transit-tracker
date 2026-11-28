@@ -22,34 +22,42 @@ RAW_DAYS_TO_KEEP = 30
 # Only stops whose arrival is backed by a recent update count as observed: an update
 # last seen long before the predicted time was a forecast, not an arrival.
 MATCH_OBSERVED_AND_SKIPPED_SQL = """
-WITH final_updates AS (
+WITH located AS (
+    -- Find each update's scheduled stop. GO's feed gives only the stop_id, so the
+    -- stop_sequence is looked up in the schedule; a feed that sends it is matched on it.
+    SELECT
+        updates.service_date,
+        updates.trip_id,
+        stop_times.stop_sequence,
+        stop_times.stop_id,
+        COALESCE(stop_times.arrival_time, stop_times.departure_time) AS scheduled_time,
+        updates.last_seen_at,
+        updates.snapshot_time,
+        updates.stop_relationship,
+        updates.arrival_time,
+        updates.departure_time,
+        COALESCE(updates.arrival_delay, updates.departure_delay) AS feed_delay
+    FROM rt_trip_updates AS updates
+    JOIN stop_times
+      ON stop_times.trip_id = updates.trip_id
+     AND (stop_times.stop_sequence = updates.stop_sequence
+          OR (updates.stop_sequence IS NULL AND stop_times.stop_id = updates.stop_id))
+    WHERE updates.service_date BETWEEN %(first_date)s AND %(last_date)s
+),
+final_updates AS (
     SELECT DISTINCT ON (trip_id, service_date, stop_sequence) *
-    FROM rt_trip_updates
-    WHERE service_date BETWEEN %(first_date)s AND %(last_date)s
-      AND stop_sequence IS NOT NULL
+    FROM located
     ORDER BY trip_id, service_date, stop_sequence, last_seen_at DESC, snapshot_time DESC
 ),
 matched AS (
     SELECT
-        final_updates.service_date,
-        final_updates.trip_id,
-        stop_times.stop_sequence,
-        stop_times.stop_id,
+        final_updates.*,
         routes.route_short_name,
         routes.route_long_name AS route_name,
-        final_updates.last_seen_at,
-        final_updates.stop_relationship,
         (CAST(final_updates.service_date AS DATE) + TIME '12:00') AT TIME ZONE 'America/Toronto'
-            - INTERVAL '12 hours'
-            + COALESCE(stop_times.arrival_time, stop_times.departure_time) AS scheduled_arrival,
-        final_updates.arrival_time,
-        final_updates.departure_time,
-        COALESCE(final_updates.arrival_delay, final_updates.departure_delay) AS feed_delay
+            - INTERVAL '12 hours' + final_updates.scheduled_time AS scheduled_arrival
     FROM final_updates
-    JOIN stop_times
-      ON stop_times.trip_id = final_updates.trip_id
-     AND stop_times.stop_sequence = final_updates.stop_sequence
-    JOIN trips ON trips.trip_id = stop_times.trip_id
+    JOIN trips ON trips.trip_id = final_updates.trip_id
     LEFT JOIN routes ON routes.route_id = trips.route_id
 ),
 with_observed AS (
