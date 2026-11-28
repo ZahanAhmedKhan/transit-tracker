@@ -1,7 +1,9 @@
 name: Ingest live data
 
-# Fetch GO Transit's live feeds every 5 minutes. GitHub may start scheduled runs late,
-# which is fine: each run stores whatever the feed shows at that moment.
+# Fetch GO Transit's live feeds every 5 minutes. A cron-job.org timer starts it through
+# workflow_dispatch (see docs/setup.md); the schedule below is a backup, because GitHub
+# runs frequent schedules only now and then. Either way,
+# each run stores whatever the feed shows at that moment.
 on:
   schedule:
     - cron: "*/5 * * * *"

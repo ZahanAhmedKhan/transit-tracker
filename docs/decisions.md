@@ -87,3 +87,19 @@ than 15 minutes after it was last seen (a forecast, not an arrival). A predictio
 ahead now and still holds later is stored when a later snapshot gets within 15 minutes of it.
 `rows_fetched` in `ingestion_runs` still records the full count before filtering.
 
+## 5. Start the ingestion from an external timer, not only GitHub's schedule (2026-11-27)
+
+**Measured.** From 2026-11-19 22:59 UTC to 2026-11-28 00:42 UTC, GitHub started the
+`*/5 * * * *` schedule in `ingest.yml` only 26 times instead of about 2,300. The gaps between
+runs were 4.1 to 11.8 hours, 7.7 on average (from the GitHub Actions API,
+`/actions/workflows/ingest.yml/runs?event=schedule`). A snapshot every 8 hours misses almost
+every arrival.
+
+**Decision.** A free cron-job.org job calls GitHub's `workflow_dispatch` API every 5 minutes with
+a fine-grained token limited to Actions on this repository (steps in [setup.md](setup.md)). The
+workflow, its secrets and its red-X-on-failure behaviour stay the same, and the `schedule`
+trigger stays as a backup. The `concurrency` group keeps two runs from overlapping.
+
+**Alternatives.** A workflow that loops for hours and restarts itself would avoid the external
+service but keeps a runner busy around the clock, which is not what GitHub Actions is meant for.
+

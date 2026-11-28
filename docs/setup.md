@@ -67,6 +67,34 @@ GitHub repo → Settings → Secrets and variables → Actions → New repositor
 Until `METROLINX_API_KEY` is set, the ingestion workflow ends with a yellow warning instead of
 running. The daily workflow needs only `DATABASE_URL`.
 
+## Starting the ingestion every 5 minutes (cron-job.org)
+
+GitHub's own `schedule` trigger is best effort, and for this repo it ran far too rarely (see
+decision 5 in [decisions.md](decisions.md)). A free external timer starts the workflow instead,
+through GitHub's "run workflow" API. The `schedule` trigger stays in `ingest.yml` as a backup.
+
+1. **GitHub token.** GitHub → your profile picture → Settings → Developer settings →
+   Personal access tokens → **Fine-grained tokens** → Generate new token.
+   - Repository access: **Only select repositories** → `transit-tracker`.
+   - Permissions → Repository permissions → **Actions: Read and write** (nothing else).
+   - Pick an expiry date and note it: the timer stops working when the token expires.
+2. **Timer.** Sign up at https://cron-job.org (free) → Create cronjob:
+   - URL: `https://api.github.com/repos/ZahanAhmedKhan/transit-tracker/actions/workflows/ingest.yml/dispatches`
+   - Schedule: every 5 minutes.
+   - Advanced → Request method **POST**, request body `{"ref":"main"}`, and headers:
+
+     | Header | Value |
+     |---|---|
+     | `Accept` | `application/vnd.github+json` |
+     | `Authorization` | `Bearer <the token>` |
+     | `X-GitHub-Api-Version` | `2022-11-28` |
+     | `Content-Type` | `application/json` |
+3. Use **Test run**: GitHub answers `204 No Content`, and a new "Ingest live data" run appears
+   under the repo's Actions tab with the event `workflow_dispatch`.
+
+The token can only start and read workflow runs on this one repository; it cannot read code
+secrets or change files.
+
 ## Dashboard on Streamlit Community Cloud
 
 1. Sign in at https://share.streamlit.io with GitHub and choose **Create app → Deploy a public
